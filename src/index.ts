@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { SLOTTD_VERSION } from './version.js';
 import { itemsRouter } from './api/items.js';
 import { filesRouter } from './api/files.js';
 import { versionsRouter } from './api/versions.js';
@@ -20,6 +21,7 @@ import { MARKED_VENDOR_JS } from './admin/vendor/marked.js';
 import type { Env, SlottdConfig, PublishHookContext, AppVariables } from './types.js';
 
 export * from './types.js';
+export * from './version.js';
 export * from './packs/slotwire.js';
 export * from './packs/blog.js';
 export * from './api/views.js';
@@ -157,8 +159,9 @@ app.use('*', async (c, next) => {
   }
 });
 
-// 2. CORS Middleware
+// 2. CORS & Version Header Middleware
 app.use('*', async (c, next) => {
+  c.header('X-SlottD-Version', SLOTTD_VERSION);
   const origin = c.env?.ALLOWED_ORIGINS || '*';
   return cors({
     origin,
@@ -173,7 +176,7 @@ app.use('*', async (c, next) => {
 app.get('/', (c) => {
   return c.json({
     name: 'SlottD',
-    version: '0.2.0',
+    version: SLOTTD_VERSION,
     engine: 'cloudflare-d1',
     storage: 'cloudflare-r2',
     provider: 'directus-compatible',

@@ -1,6 +1,7 @@
 import { html } from 'hono/html';
 import { adminStyles } from './styles.js';
 import { renderFavicon } from './ui.js';
+import { SLOTTD_VERSION } from '../version.js';
 
 export type AdminTab = 'home' | 'content' | 'media' | 'models' | 'logs' | 'activity' | 'sync' | 'git' | 'setup' | 'docs' | 'help' | 'sites';
 
@@ -97,6 +98,7 @@ export function renderLayout(
               <rect x="200" y="244" width="112" height="24" rx="4" fill="#FFE082"/>
             </svg>
             <h1>SlottD Studio</h1>
+            <span style="font-size: 10px; font-family: monospace; color: #94a3b8; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); padding: 1px 6px; border-radius: 4px; margin-left: 6px;">v${SLOTTD_VERSION}</span>
           </a>
           <div class="site-switcher" style="display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.06); padding: 3px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.14);" title="Active Website Context">
             ${renderFavicon(siteContext?.activeSite || '', 14, siteContext?.activeFavicon)}

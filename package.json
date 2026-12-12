@@ -20,7 +20,11 @@
     "build": "tsc",
     "prepare": "npm run build",
     "bridge": "npx tsx scripts/git-bridge.ts",
-    "briefcase": "cargo run --manifest-path briefcase/Cargo.toml"
+    "briefcase": "cargo run --manifest-path briefcase/Cargo.toml",
+    "release": "node scripts/release.mjs",
+    "release:patch": "node scripts/release.mjs patch",
+    "release:minor": "node scripts/release.mjs minor",
+    "release:major": "node scripts/release.mjs major"
   },
   "keywords": [
     "cms",
