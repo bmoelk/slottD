@@ -176,4 +176,241 @@ describe('SlottD Dual-State Drafts & Standardized Lifecycle Hooks', () => {
     expect(json.offline).toBe(false);
     expect(json).toHaveProperty('dirtyDraftCount');
   });
+
+  it('updates title and strips stale core fields when existing data JSON contains legacy title/slug', async () => {
+    const capturedUpdates: Array<{ sql: string; params: any[] }> = [];
+    const legacyRow = {
+      id: 'M1Ml6VoNSyFyljhSZ3keE',
+      site_id: 'brainendeavor.com',
+      collection: 'projects',
+      slug: 'minimalist-phone',
+      title: 'Minimalist Phone',
+      status: 'published',
+      draft_status: 'none',
+      draft_data: null,
+      draft_updated_at: null,
+      data: JSON.stringify({
+        title: 'Minimalist Phone',
+        slug: 'minimalist-phone',
+        collection: 'projects',
+        description: 'Custom distraction-free Android launcher',
+      }),
+      created_at: 1690000000000,
+      updated_at: 1690000000000,
+    };
+
+    const envWithCapture: any = {
+      DB: {
+        prepare: vi.fn((sqlStr: string) => {
+          let boundParams: any[] = [];
+          return {
+            bind(...params: any[]) {
+              boundParams = params;
+              return this;
+            },
+            all: vi.fn(async () => {
+              if (sqlStr.includes('update "documents"')) {
+                capturedUpdates.push({ sql: sqlStr, params: boundParams });
+              }
+              return { results: sqlStr.includes('from "documents"') ? [legacyRow] : [], meta: { changes: 1 } };
+            }),
+            raw: vi.fn().mockResolvedValue([]),
+            first: vi.fn(async () => (sqlStr.includes('from "documents"') ? legacyRow : null)),
+            run: vi.fn(async () => {
+              if (sqlStr.includes('update "documents"')) {
+                capturedUpdates.push({ sql: sqlStr, params: boundParams });
+              }
+              return { success: true, meta: { changes: 1 } };
+            }),
+          };
+        }),
+      },
+      ENVIRONMENT: 'production',
+      ADMIN_API_KEY: 'test-admin-secret',
+    };
+
+    const res = await app.fetch(
+      new Request('https://cms.brainendeavor.com/items/projects/M1Ml6VoNSyFyljhSZ3keE?site_id=brainendeavor.com', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test-admin-secret',
+        },
+        body: JSON.stringify({
+          id: 'M1Ml6VoNSyFyljhSZ3keE',
+          collection: 'projects',
+          title: 'Heretic Phone',
+          slug: 'minimalist-phone',
+          status: 'published',
+          site_id: 'brainendeavor.com',
+          description: 'Custom distraction-free Android launcher',
+        }),
+      }),
+      envWithCapture
+    );
+
+    expect(res.status).toBe(200);
+    const json: any = await res.json();
+    expect(json.data.title).toBe('Heretic Phone');
+    expect(json.data.slug).toBe('minimalist-phone');
+
+    expect(capturedUpdates.length).toBe(1);
+    const updateParams = capturedUpdates[0].params;
+    expect(updateParams).toContain('Heretic Phone');
+    const serializedData = updateParams.find((p) => typeof p === 'string' && p.startsWith('{'));
+    expect(serializedData).toBeDefined();
+    const parsedSavedData = JSON.parse(serializedData);
+    expect(parsedSavedData.title).toBeUndefined();
+    expect(parsedSavedData.slug).toBeUndefined();
+    expect(parsedSavedData.collection).toBeUndefined();
+    expect(parsedSavedData.description).toBe('Custom distraction-free Android launcher');
+  });
+
+  it('preserves title and slug changes on working draft save and cleans core fields on promote-draft', async () => {
+    const capturedUpdates: Array<{ sql: string; params: any[] }> = [];
+    const baseRow: any = {
+      id: 'proj-draft-1',
+      site_id: 'brainendeavor.com',
+      collection: 'projects',
+      slug: 'old-slug',
+      title: 'Old Title',
+      status: 'published',
+      draft_status: 'none',
+      draft_data: null,
+      draft_updated_at: null,
+      data: JSON.stringify({ title: 'Old Title', slug: 'old-slug', summary: 'Keep me' }),
+      created_at: 1690000000000,
+      updated_at: 1690000000000,
+    };
+
+    const envWithCapture: any = {
+      DB: {
+        prepare: vi.fn((sqlStr: string) => {
+          let boundParams: any[] = [];
+          return {
+            bind(...params: any[]) {
+              boundParams = params;
+              return this;
+            },
+            all: vi.fn(async () => {
+              if (sqlStr.includes('update "documents"')) {
+                capturedUpdates.push({ sql: sqlStr, params: boundParams });
+              }
+              return { results: sqlStr.includes('from "documents"') ? [baseRow] : [], meta: { changes: 1 } };
+            }),
+            raw: vi.fn().mockResolvedValue([]),
+            first: vi.fn(async () => (sqlStr.includes('from "documents"') ? baseRow : null)),
+            run: vi.fn(async () => {
+              if (sqlStr.includes('update "documents"')) {
+                capturedUpdates.push({ sql: sqlStr, params: boundParams });
+              }
+              return { success: true, meta: { changes: 1 } };
+            }),
+          };
+        }),
+      },
+      ENVIRONMENT: 'production',
+      ADMIN_API_KEY: 'test-admin-secret',
+    };
+
+    // 1. Save working draft with new title & slug
+    const draftRes = await app.fetch(
+      new Request('https://cms.brainendeavor.com/items/projects/proj-draft-1?site_id=brainendeavor.com', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test-admin-secret',
+        },
+        body: JSON.stringify({
+          title: 'Heretic Phone Draft',
+          slug: 'heretic-phone',
+          draft: true,
+          summary: 'Updated draft summary',
+        }),
+      }),
+      envWithCapture
+    );
+
+    expect(draftRes.status).toBe(200);
+    const draftJson: any = await draftRes.json();
+    expect(draftJson.data.title).toBe('Heretic Phone Draft');
+    expect(draftJson.data.slug).toBe('heretic-phone');
+
+    const savedDraftJson = capturedUpdates[0].params.find((p) => typeof p === 'string' && p.startsWith('{'));
+    const parsedDraft = JSON.parse(savedDraftJson);
+    expect(parsedDraft.title).toBe('Heretic Phone Draft');
+    expect(parsedDraft.slug).toBe('heretic-phone');
+
+    // Simulate D1 holding that draft_data for promote-draft
+    baseRow.draft_data = savedDraftJson;
+    baseRow.draft_status = 'modified';
+
+    // 2. Promote working draft to live
+    const promoteRes = await app.fetch(
+      new Request('https://cms.brainendeavor.com/items/projects/proj-draft-1/promote-draft?site_id=brainendeavor.com', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer test-admin-secret',
+        },
+      }),
+      envWithCapture
+    );
+
+    expect(promoteRes.status).toBe(200);
+    const promoteJson: any = await promoteRes.json();
+    expect(promoteJson.data.title).toBe('Heretic Phone Draft');
+    expect(promoteJson.data.slug).toBe('heretic-phone');
+
+    const promotedUpdate = capturedUpdates[1].params;
+    expect(promotedUpdate).toContain('Heretic Phone Draft');
+    expect(promotedUpdate).toContain('heretic-phone');
+    const promotedDataStr = promotedUpdate.find((p) => typeof p === 'string' && p.startsWith('{'));
+    const parsedPromotedData = JSON.parse(promotedDataStr);
+    expect(parsedPromotedData.title).toBeUndefined();
+    expect(parsedPromotedData.slug).toBeUndefined();
+    expect(parsedPromotedData.summary).toBe('Updated draft summary');
+  });
+
+  it('prefers canonical doc.title over stale data.title on GET single item', async () => {
+    const rowWithStaleData = {
+      id: 'proj-stale-1',
+      site_id: 'brainendeavor.com',
+      collection: 'projects',
+      slug: 'heretic-phone',
+      title: 'Heretic Phone',
+      status: 'published',
+      draft_status: 'none',
+      draft_data: null,
+      draft_updated_at: null,
+      data: JSON.stringify({ title: 'Minimalist Phone', slug: 'minimalist-phone', description: 'Desc' }),
+      created_at: 1690000000000,
+      updated_at: 1690000000000,
+    };
+
+    const envStale: any = {
+      DB: {
+        prepare: vi.fn().mockReturnValue({
+          bind: vi.fn().mockReturnThis(),
+          all: vi.fn().mockResolvedValue({ results: [rowWithStaleData], meta: { changes: 0 } }),
+          raw: vi.fn().mockResolvedValue([]),
+          first: vi.fn().mockResolvedValue(rowWithStaleData),
+          run: vi.fn().mockResolvedValue({ success: true, meta: { changes: 0 } }),
+        }),
+      },
+      ENVIRONMENT: 'production',
+      ADMIN_API_KEY: 'test-admin-secret',
+    };
+
+    const res = await app.fetch(
+      new Request('https://cms.brainendeavor.com/items/projects/proj-stale-1?site_id=brainendeavor.com', {
+        headers: { Authorization: 'Bearer test-admin-secret' },
+      }),
+      envStale
+    );
+
+    expect(res.status).toBe(200);
+    const json: any = await res.json();
+    expect(json.data.title).toBe('Heretic Phone');
+    expect(json.data.slug).toBe('heretic-phone');
+  });
 });

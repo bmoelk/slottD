@@ -550,10 +550,11 @@ describe('Draft-Driven Conflict Resolution & Automatic Version Snapshotting', ()
 
     // Verify database document was updated with merged draft data and draft_status reset
     const doc = state.documents[0];
+    expect(doc.title).toBe('Promoted Headline');
     expect(doc.draft_status).toBe('none');
     expect(doc.draft_data).toBeNull();
     const parsedData = JSON.parse(doc.data);
-    expect(parsedData.title).toBe('Promoted Headline');
+    expect(parsedData.title).toBeUndefined();
     expect(parsedData.subtitle).toBe('Refined Subtitle');
     expect(parsedData.newField).toBe('Added');
 

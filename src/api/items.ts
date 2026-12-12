@@ -36,6 +36,35 @@ function safeWaitUntil(c: any, promise: Promise<any>) {
   promise.catch(() => {});
 }
 
+const CORE_DOCUMENT_FIELDS = new Set([
+  'id',
+  'site_id',
+  'collection',
+  'slug',
+  'title',
+  'status',
+  'draft',
+  'force',
+  'draft_status',
+  'draft_data',
+  'draft_updated_at',
+  'created_at',
+  'updated_at',
+  'schema_version',
+  'publish_at',
+]);
+
+function stripCoreFields(obj: Record<string, any> | null | undefined): Record<string, any> {
+  if (!obj || typeof obj !== 'object') return {};
+  const cleaned: Record<string, any> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (!CORE_DOCUMENT_FIELDS.has(k)) {
+      cleaned[k] = v;
+    }
+  }
+  return cleaned;
+}
+
 /**
  * Helper to apply draft or version delta overlay onto a document record.
  */
@@ -44,12 +73,13 @@ async function applyVersionOverlay(
   doc: DocumentRow,
   version?: string
 ): Promise<Record<string, any>> {
-  let baseData = {};
+  let baseData: Record<string, any> = {};
   try {
     baseData = JSON.parse(doc.data || '{}');
   } catch {}
 
-  let merged = {
+  let merged: Record<string, any> = {
+    ...baseData,
     id: doc.id,
     collection: doc.collection,
     slug: doc.slug,
@@ -59,7 +89,6 @@ async function applyVersionOverlay(
     draft_updated_at: doc.draft_updated_at,
     created_at: doc.created_at,
     updated_at: doc.updated_at,
-    ...baseData,
   };
 
   if (!version) {
@@ -266,13 +295,13 @@ itemsRouter.post('/:collection', async (c) => {
   const now = Date.now();
 
   // Extract core columns, everything else goes to JSON data
-  const { id: _i, site_id: _si, slug: _s, title: _t, status: _st, draft: _dr, force: _fo, ...customData } = body;
+  const customData = stripCoreFields(body);
 
   const hookCtx = {
     collection,
     id,
     siteId,
-    data: { id, site_id: siteId, slug, title, status, ...customData },
+    data: { ...customData, id, site_id: siteId, collection, slug, title, status },
     db,
     env: c.env,
     user: user || undefined,
@@ -289,7 +318,7 @@ itemsRouter.post('/:collection', async (c) => {
   const finalSlug = finalData.slug || slug;
   const finalTitle = finalData.title || title;
   const finalStatus = isDraft ? 'draft' : (finalData.status || status);
-  const { id: _fId, site_id: _fSiteId, slug: _fSlug, title: _fTitle, status: _fStatus, ...finalCustomData } = finalData;
+  const finalCustomData = stripCoreFields(finalData);
 
   await db
     .insertInto('documents')
@@ -381,16 +410,17 @@ itemsRouter.patch('/:collection', async (c) => {
 
     if (!existing) continue;
 
-    let existingData = {};
+    let existingData: Record<string, any> = {};
     try {
       existingData = JSON.parse(existing.data || '{}');
     } catch {}
 
-    const { id: _i, site_id: _si, slug: _s, title: _t, status: _st, draft: _dr, ...newCustomData } = item;
+    const cleanExistingData = stripCoreFields(existingData);
+    const newCustomData = stripCoreFields(item);
     const updatedSlug = item.slug || existing.slug;
     const updatedTitle = item.title || existing.title;
     const updatedStatus = item.status || existing.status;
-    const mergedData = { ...existingData, ...newCustomData };
+    const mergedData = { ...cleanExistingData, ...newCustomData };
 
     await db
       .updateTable('documents')
@@ -408,13 +438,13 @@ itemsRouter.patch('/:collection', async (c) => {
       .execute();
 
     updatedResults.push({
+      ...mergedData,
       id: existing.id,
       site_id: siteId,
       collection,
       slug: updatedSlug,
       title: updatedTitle,
       status: updatedStatus,
-      ...mergedData,
     });
   }
 
@@ -456,7 +486,7 @@ itemsRouter.patch('/:collection/:id', async (c) => {
     return c.json({ error: `Item '${idOrSlug}' not found` }, 404);
   }
 
-  let existingData = {};
+  let existingData: Record<string, any> = {};
   try {
     existingData = JSON.parse(existing.data || '{}');
   } catch {}
@@ -464,7 +494,8 @@ itemsRouter.patch('/:collection/:id', async (c) => {
   const isWorkingCopyUpdate = body.draft === true || c.req.query('draft') === 'true';
   const force = body.force === true || c.req.query('force') === 'true';
   const now = Date.now();
-  const { id: _i, site_id: _si, slug: _s, title: _t, status: _st, draft: _dr, force: _fo, ...newCustomData } = body;
+  const cleanExistingData = stripCoreFields(existingData);
+  const newCustomData = stripCoreFields(body);
 
   const candidateSlug = body.slug || existing.slug;
   const candidateTitle = body.title || existing.title;
@@ -476,21 +507,23 @@ itemsRouter.patch('/:collection/:id', async (c) => {
     id: existing.id,
     siteId,
     data: {
+      ...cleanExistingData,
+      ...newCustomData,
       id: existing.id,
       site_id: siteId,
+      collection,
       slug: candidateSlug,
       title: candidateTitle,
       status: candidateStatus,
-      ...existingData,
-      ...newCustomData,
     },
     existing: {
+      ...cleanExistingData,
       id: existing.id,
       site_id: siteId,
+      collection,
       slug: existing.slug,
       title: existing.title,
       status: existing.status,
-      ...existingData,
     },
     db,
     env: c.env,
@@ -508,20 +541,25 @@ itemsRouter.patch('/:collection/:id', async (c) => {
   const finalData = hookResult.data || hookCtx.data;
   const updatedSlug = finalData.slug || candidateSlug;
   const updatedTitle = finalData.title || candidateTitle;
-  const { id: _fId, site_id: _fSiteId, slug: _fSlug, title: _fTitle, status: _fStatus, ...finalCustomData } = finalData;
+  const finalCustomData = stripCoreFields(finalData);
 
   if (isWorkingCopyUpdate) {
     // Update ONLY working copy (draft_data), preserving live published data
-    let currentDraft = {};
+    let currentDraft: Record<string, any> = {};
     if (existing.draft_data) {
       try {
         currentDraft = JSON.parse(existing.draft_data);
       } catch {}
     } else {
-      currentDraft = { ...existingData };
+      currentDraft = { ...cleanExistingData };
     }
 
-    const mergedDraft = { ...currentDraft, ...finalCustomData };
+    const mergedDraft: Record<string, any> = {
+      ...stripCoreFields(currentDraft),
+      ...finalCustomData,
+      title: updatedTitle,
+      slug: updatedSlug,
+    };
     const newDraftStatus = existing.status === 'draft' ? 'new' : 'modified';
 
     await db
@@ -553,6 +591,7 @@ itemsRouter.patch('/:collection/:id', async (c) => {
 
     return c.json({
       data: {
+        ...mergedDraft,
         id: existing.id,
         site_id: siteId,
         collection,
@@ -561,13 +600,12 @@ itemsRouter.patch('/:collection/:id', async (c) => {
         status: existing.status,
         draft_status: newDraftStatus,
         draft_updated_at: now,
-        ...mergedDraft,
       },
     });
   }
 
   // Full / Live Update
-  const mergedData = { ...existingData, ...finalCustomData };
+  const mergedData = stripCoreFields({ ...cleanExistingData, ...finalCustomData });
   const updatedStatus = finalData.status || candidateStatus;
 
   await db
@@ -606,6 +644,7 @@ itemsRouter.patch('/:collection/:id', async (c) => {
 
   return c.json({
     data: {
+      ...mergedData,
       id: existing.id,
       site_id: siteId,
       collection,
@@ -615,7 +654,6 @@ itemsRouter.patch('/:collection/:id', async (c) => {
       draft_status: 'none',
       created_at: existing.created_at,
       updated_at: now,
-      ...mergedData,
     },
   });
 });
@@ -697,9 +735,9 @@ itemsRouter.post('/:collection/:id/promote-draft', async (c) => {
     draftData = typeof existing.draft_data === 'string' ? JSON.parse(existing.draft_data) : (existing.draft_data || {});
   } catch {}
 
-  const promotedData = { ...existingData, ...draftData };
   const updatedTitle = draftData.title || existing.title;
   const updatedSlug = draftData.slug || existing.slug;
+  const promotedData = stripCoreFields({ ...existingData, ...draftData });
   const now = Date.now();
 
   await db
@@ -732,6 +770,7 @@ itemsRouter.post('/:collection/:id/promote-draft', async (c) => {
 
   return c.json({
     data: {
+      ...promotedData,
       id: existing.id,
       site_id: siteId,
       collection,
@@ -740,7 +779,6 @@ itemsRouter.post('/:collection/:id/promote-draft', async (c) => {
       status: existing.status,
       draft_status: 'none',
       updated_at: now,
-      ...promotedData,
     },
   });
 });

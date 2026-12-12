@@ -442,15 +442,24 @@ async function handlePublishRelease(c: any) {
 
   // 4. Promote working copies in D1 scoped to siteId
   for (const doc of changedDocs) {
-    let baseData = {};
-    let draftData = {};
+    let baseData: Record<string, any> = {};
+    let draftData: Record<string, any> = {};
     try { baseData = JSON.parse(doc.data || '{}'); } catch {}
     try { draftData = JSON.parse(doc.draft_data || '{}'); } catch {}
-    const promotedData = { ...baseData, ...draftData };
+    const updatedTitle = draftData.title || doc.title;
+    const updatedSlug = draftData.slug || doc.slug;
+    const {
+      id: _id, site_id: _sid, collection: _col, slug: _sl, title: _ti, status: _st,
+      draft: _dr, force: _fo, draft_status: _ds, draft_data: _dd, draft_updated_at: _du,
+      created_at: _ca, updated_at: _ua, schema_version: _sv, publish_at: _pa,
+      ...promotedData
+    } = { ...baseData, ...draftData };
 
     await db
       .updateTable('documents')
       .set({
+        title: updatedTitle,
+        slug: updatedSlug,
         data: JSON.stringify(promotedData),
         draft_data: null,
         draft_status: 'none',

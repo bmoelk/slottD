@@ -137,6 +137,11 @@ export async function hydrateFromGit(
     const status = item.status || 'published';
     const createdAt = item.createdAt || now;
     const updatedAt = item.updatedAt || now;
+    const {
+      id: _id, site_id: _sid, collection: _col, slug: _sl, title: _ti, status: _st,
+      created_at: _ca, updated_at: _ua, schema_version: _sv, publish_at: _pa,
+      ...cleanItemData
+    } = (item.data && typeof item.data === 'object' ? item.data : {}) as Record<string, any>;
 
     if (existing) {
       await db
@@ -146,7 +151,7 @@ export async function hydrateFromGit(
           status,
           schema_version: docVersion,
           publish_at: item.publishAt || null,
-          data: JSON.stringify(item.data),
+          data: JSON.stringify(cleanItemData),
           updated_at: updatedAt,
         })
         .where('id', '=', existing.id)
@@ -178,7 +183,7 @@ export async function hydrateFromGit(
           status,
           schema_version: docVersion,
           publish_at: item.publishAt || null,
-          data: JSON.stringify(item.data),
+          data: JSON.stringify(cleanItemData),
           created_at: createdAt,
           updated_at: updatedAt,
         })

@@ -14,14 +14,21 @@ export function renderEditorView(
   editorConfig?: { format?: 'markdown' | 'richtext'; tier?: 'light' | 'heavy' },
   siteContext?: { activeSite?: string; availableSites?: string[] }
 ) {
-  let publishedData: Record<string, any> = {};
+  let parsedDocData: Record<string, any> = {};
   let draftData: Record<string, any> = {};
   try {
-    publishedData = typeof doc.data === 'string' ? JSON.parse(doc.data) : (doc.data || {});
+    parsedDocData = typeof doc.data === 'string' ? JSON.parse(doc.data) : (doc.data || {});
   } catch {}
   try {
     draftData = typeof doc.draft_data === 'string' ? JSON.parse(doc.draft_data) : (doc.draft_data || {});
   } catch {}
+
+  const publishedData: Record<string, any> = {
+    ...parsedDocData,
+    title: doc.title,
+    slug: doc.slug,
+    status: doc.status,
+  };
 
   const hasDraft = Boolean(!isNew && doc.draft_status && doc.draft_status !== 'none' && Object.keys(draftData).length > 0);
   const activeData = hasDraft ? { ...publishedData, ...draftData } : publishedData;
