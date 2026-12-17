@@ -2,6 +2,11 @@
 
 All notable changes to **SlottD** are documented in this file.
 
+## [v0.3.2] - 2026-12-17
+
+### Fixes
+- fix(bridge): detect stale Git Bridge on port 8788 and surface actionable 404 guidance (dc8ea08)
+
 ## [v0.3.1] - 2026-12-17
 
 ### Fixes

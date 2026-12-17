@@ -1,6 +1,6 @@
 [package]
 name = "slottd-briefcase"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 authors = ["SlotWire Team"]
 description = "High-performance native briefcase CLI & TUI for SlottD edge CMS"
