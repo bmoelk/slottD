@@ -22,6 +22,16 @@ export class NativeShellGitDriver implements GitDriver {
     this.bridgeUrl = options.bridgeUrl || (typeof globalProc !== 'undefined' && globalProc?.env?.SLOTTD_BRIDGE_URL ? globalProc.env.SLOTTD_BRIDGE_URL : 'http://127.0.0.1:8788');
   }
 
+  private formatBridgeError(endpoint: string, res: Response, errJson: any): string {
+    if (res.status === 404) {
+      return (
+        `Git Bridge at ${this.bridgeUrl} returned 404 for ${endpoint}. ` +
+        `A stale git-bridge process is likely still running on port 8788 — restart 'npm run dev' (or check 'lsof -i :8788' to stop the old process).`
+      );
+    }
+    return errJson.error || errJson.message || `Git Bridge ${endpoint} failed with HTTP ${res.status} ${res.statusText}`;
+  }
+
   async listTags(): Promise<string[]> {
     let bridgeRes: Response;
     try {
@@ -46,9 +56,7 @@ export class NativeShellGitDriver implements GitDriver {
     }
 
     const errJson: any = await bridgeRes.json().catch(() => ({}));
-    throw new Error(
-      errJson.error || errJson.message || `Git Bridge fetch failed with HTTP ${bridgeRes.status} ${bridgeRes.statusText}`
-    );
+    throw new Error(this.formatBridgeError('/exec/fetch', bridgeRes, errJson));
   }
 
   async getTagDetails(tag: string): Promise<TagDetails | null> {
@@ -116,9 +124,7 @@ export class NativeShellGitDriver implements GitDriver {
     }
 
     const errJson: any = await bridgeRes.json().catch(() => ({}));
-    throw new Error(
-      errJson.error || errJson.message || `Git Bridge load failed with HTTP ${bridgeRes.status} ${bridgeRes.statusText}`
-    );
+    throw new Error(this.formatBridgeError('/exec/load', bridgeRes, errJson));
   }
 
   async createRelease(options: {
@@ -176,8 +182,6 @@ export class NativeShellGitDriver implements GitDriver {
       throw conflictErr;
     }
 
-    throw new Error(
-      errJson.error || errJson.message || `Git Bridge release failed with HTTP ${bridgeRes.status} ${bridgeRes.statusText}`
-    );
+    throw new Error(this.formatBridgeError('/exec/release', bridgeRes, errJson));
   }
 }
