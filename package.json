@@ -5,8 +5,12 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "type": "module",
+  "bin": {
+    "slottd": "./bin/slottd.js"
+  },
   "files": [
     "dist",
+    "bin",
     "migrations",
     "README.md",
     "CHANGELOG.md",
@@ -22,6 +26,11 @@
       "types": "./dist/checks/index.d.ts",
       "import": "./dist/checks/index.js",
       "default": "./dist/checks/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js",
+      "default": "./dist/cli/index.js"
     },
     "./packs/*": {
       "types": "./dist/packs/*.d.ts",
