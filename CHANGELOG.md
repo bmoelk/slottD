@@ -2,6 +2,10 @@
 
 All notable changes to **SlottD** are documented in this file.
 
+## [v0.3.3] - 2026-12-17
+
+- Maintenance release.
+
 ## [v0.3.2] - 2026-12-17
 
 ### Fixes
