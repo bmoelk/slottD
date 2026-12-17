@@ -180,10 +180,11 @@ function main() {
     fs.writeFileSync(changelogPath, `${header}${changelogSection}`, 'utf8');
   }
 
-  // 5. Type-check before committing
+  // 5. Type-check and build dist/ before committing
   if (!skipChecks) {
-    console.log('Running TypeScript check (tsc --noEmit)...');
+    console.log('Running TypeScript check (tsc --noEmit) and build (tsconfig.build.json)...');
     run('npx', ['tsc', '--noEmit'], { stdio: 'inherit' });
+    run('npm', ['run', 'build'], { stdio: 'inherit' });
   }
 
   // 6. Commit and create annotated tag

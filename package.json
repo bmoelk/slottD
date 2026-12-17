@@ -1,14 +1,51 @@
 {
-  "name": "slottd",
+  "name": "@brainendeavor/slottd",
   "version": "0.3.2",
   "description": "Ultra-lightweight edge-native micro-CMS for Cloudflare Workers, D1, and R2 — designed to slot directly into Astro and SlotWire.",
-  "main": "src/index.ts",
-  "exports": {
-    ".": "./src/index.ts",
-    "./checks": "./src/checks/index.ts",
-    "./*": "./src/*"
-  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "type": "module",
+  "files": [
+    "dist",
+    "migrations",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./checks": {
+      "types": "./dist/checks/index.d.ts",
+      "import": "./dist/checks/index.js",
+      "default": "./dist/checks/index.js"
+    },
+    "./packs/*": {
+      "types": "./dist/packs/*.d.ts",
+      "import": "./dist/packs/*.js",
+      "default": "./dist/packs/*.js"
+    },
+    "./migrations/*": "./migrations/*",
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "default": "./dist/*.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bmoelk/slottD.git"
+  },
+  "homepage": "https://github.com/bmoelk/slottD#readme",
+  "bugs": {
+    "url": "https://github.com/bmoelk/slottD/issues"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
@@ -17,8 +54,11 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote -c wrangler.overrides.toml",
     "test": "vitest run",
-    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run build",
+    "prepublishOnly": "npm run build",
+    "pack:check": "npm pack --dry-run",
     "bridge": "npx tsx scripts/git-bridge.ts",
     "briefcase": "cargo run --manifest-path briefcase/Cargo.toml",
     "release": "node scripts/release.mjs",
@@ -30,13 +70,14 @@
     "cms",
     "cloudflare-workers",
     "cloudflare-d1",
+    "cloudflare-r2",
     "astro",
     "slotwire",
     "directus",
     "hono",
     "kysely"
   ],
-  "author": "SlotWire Team",
+  "author": "BrainEndeavor",
   "license": "MIT",
   "dependencies": {
     "hono": "^4.6.0",
