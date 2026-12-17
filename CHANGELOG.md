@@ -2,6 +2,11 @@
 
 All notable changes to **SlottD** are documented in this file.
 
+## [v0.3.1] - 2026-12-17
+
+### Fixes
+- fix(git): return JSON 401 for studio API auth and implement /exec/load on Node Git Bridge (2097e7f)
+
 ## [v0.3.0] - 2026-12-12
 
 ### Features

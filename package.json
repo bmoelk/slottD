@@ -1,6 +1,6 @@
 {
   "name": "slottd",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Ultra-lightweight edge-native micro-CMS for Cloudflare Workers, D1, and R2 — designed to slot directly into Astro and SlotWire.",
   "main": "src/index.ts",
   "exports": {
