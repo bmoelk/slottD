@@ -2,6 +2,11 @@
 
 All notable changes to **SlottD** are documented in this file.
 
+## [v0.4.0] - 2026-12-17
+
+### Features
+- feat(cli): add first-party slottd CLI (init, dev, bridge, migrate, sync, media, doctor) (236a938)
+
 ## [v0.3.3] - 2026-12-17
 
 - Maintenance release.
