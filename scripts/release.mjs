@@ -180,6 +180,16 @@ function main() {
     fs.writeFileSync(changelogPath, `${header}${changelogSection}`, 'utf8');
   }
 
+  // 4b. Refresh package-lock.json so GitHub Actions `npm ci` matches bumped version
+  if (fs.existsSync(path.join(ROOT, 'package-lock.json'))) {
+    try {
+      run('npm', ['install', '--package-lock-only', '--ignore-scripts']);
+      updatedFiles.push('package-lock.json');
+    } catch (err) {
+      console.warn('Warning: Could not refresh package-lock.json automatically:', err.message);
+    }
+  }
+
   // 5. Type-check and build dist/ before committing
   if (!skipChecks) {
     console.log('Running TypeScript check (tsc --noEmit) and build (tsconfig.build.json)...');
