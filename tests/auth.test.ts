@@ -442,4 +442,62 @@ describe('SlottD Auth & Edge Security', () => {
     const failed = await decryptSecret('bad:cipher:data', secret);
     expect(failed).toBeNull();
   });
+
+  it('returns 401 JSON instead of HTML redirect for unauthenticated JSON/AJAX requests to requireStudioAuth', async () => {
+    const { requireStudioAuth, hashPassword } = await import('../src/auth/guard.js');
+    const hash = await hashPassword('secret-pass', 'test-key');
+
+    const jsonRes = vi.fn((body, status) => ({ type: 'json', body, status }));
+    const htmlRes = vi.fn((body, status) => ({ type: 'html', body, status }));
+    const redirectRes = vi.fn((url) => ({ type: 'redirect', url }));
+    const next = vi.fn();
+
+    // 1. Local dev JSON fetch -> 401 JSON (not 302 HTML redirect)
+    const devJsonCtx: any = {
+      env: { ENVIRONMENT: 'development', ADMIN_API_KEY: 'test-key', ADMIN_PASSWORD_HASH: hash },
+      req: {
+        path: '/admin/git/load',
+        url: 'http://127.0.0.1:8787/admin/git/load?site_id=brainendeavor.com',
+        header: (name: string) => {
+          const k = name.toLowerCase();
+          if (k === 'content-type') return 'application/json';
+          if (k === 'accept') return 'application/json';
+          return null;
+        },
+      },
+      json: jsonRes,
+      html: htmlRes,
+      redirect: redirectRes,
+    };
+
+    const res1: any = await requireStudioAuth(devJsonCtx, next);
+    expect(res1.type).toBe('json');
+    expect(res1.status).toBe(401);
+    expect(res1.body.requiresAuth).toBe(true);
+    expect(res1.body.loginUrl).toContain('/admin/login');
+    expect(next).not.toHaveBeenCalled();
+
+    // 2. Local dev browser HTML navigation -> 302 redirect to /admin/login
+    const devHtmlCtx: any = {
+      ...devJsonCtx,
+      req: {
+        path: '/admin/git',
+        url: 'http://127.0.0.1:8787/admin/git',
+        header: (name: string) => (name.toLowerCase() === 'accept' ? 'text/html' : null),
+      },
+    };
+    const res2: any = await requireStudioAuth(devHtmlCtx, next);
+    expect(res2.type).toBe('redirect');
+    expect(res2.url).toContain('/admin/login');
+
+    // 3. Production JSON fetch -> 401 JSON (not 401 HTML)
+    const prodJsonCtx: any = {
+      ...devJsonCtx,
+      env: { ENVIRONMENT: 'production', ADMIN_API_KEY: 'prod-secret-key' },
+    };
+    const res3: any = await requireStudioAuth(prodJsonCtx, next);
+    expect(res3.type).toBe('json');
+    expect(res3.status).toBe(401);
+    expect(res3.body.requiresAuth).toBe(true);
+  });
 });

@@ -474,9 +474,26 @@ export const requireDraftReadAuth: MiddlewareHandler<any> = async (c, next) => {
  */
 export const requireStudioAuth: MiddlewareHandler<any> = async (c, next) => {
   const user = await getAuthenticatedUser(c);
+  const acceptHeader = (c.req.header('accept') || '').toLowerCase();
+  const contentType = (c.req.header('content-type') || '').toLowerCase();
+  const requestedWith = (c.req.header('x-requested-with') || '').toLowerCase();
+  const expectsJson =
+    acceptHeader.includes('application/json') ||
+    contentType.includes('application/json') ||
+    requestedWith === 'xmlhttprequest' ||
+    requestedWith === 'fetch';
 
   // If in production and unauthenticated by Cloudflare Access or API key
   if (!user && c.env.ENVIRONMENT === 'production' && c.env.ADMIN_API_KEY) {
+    if (expectsJson) {
+      return c.json(
+        {
+          error: 'Authentication required. Please sign in via Cloudflare Access or provide a valid API token.',
+          requiresAuth: true,
+        },
+        401
+      );
+    }
     return c.html(
       `<!DOCTYPE html>
       <html>
@@ -508,7 +525,18 @@ export const requireStudioAuth: MiddlewareHandler<any> = async (c, next) => {
       return next();
     }
     const originalUrl = c.req.path + (c.req.url.includes('?') ? '?' + c.req.url.split('?')[1] : '');
-    return c.redirect(`/admin/login?redirect=${encodeURIComponent(originalUrl)}`);
+    const loginUrl = `/admin/login?redirect=${encodeURIComponent(originalUrl)}`;
+    if (expectsJson) {
+      return c.json(
+        {
+          error: 'Session expired or authentication required. Please sign in again.',
+          requiresAuth: true,
+          loginUrl,
+        },
+        401
+      );
+    }
+    return c.redirect(loginUrl);
   }
 
   (c as any).set('user', user || { email: 'guest@edge', authMethod: 'local-dev' });

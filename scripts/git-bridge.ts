@@ -1,6 +1,7 @@
 import http from 'http';
 import { execSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -157,6 +158,125 @@ const server = http.createServer(async (req, res) => {
     } catch (err: any) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: err.message, output: err.stdout || err.stderr || err.message }));
+    }
+    return;
+  }
+
+  // 5. Load Tag Content (/exec/load) — Zero working tree contamination via git archive -> temp dir
+  if (url === '/exec/load' && req.method === 'POST') {
+    const body = await parseJsonBody(req);
+    const tag = (body.tag || '').trim();
+    const repoPath = (body.repoPath && fs.existsSync(body.repoPath)) ? body.repoPath : defaultNeutralRepo;
+    const remoteUrl = (body.url || '').trim();
+    const contentSubpath = (body.contentPath || '').trim().replace(/^\/+|\/+$/g, '');
+
+    if (!tag) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, error: 'tag is required', items: [] }));
+      return;
+    }
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slottd-load-tag-'));
+    try {
+      let extracted = false;
+      const safeTag = tag.replace(/"/g, '\\"');
+
+      if (repoPath && fs.existsSync(path.join(repoPath, '.git'))) {
+        let hasLocalTag = false;
+        try {
+          execSync(`git -C "${repoPath}" rev-parse --verify "refs/tags/${safeTag}"`, { stdio: 'ignore' });
+          hasLocalTag = true;
+        } catch {
+          try {
+            execSync(`git -C "${repoPath}" fetch --tags origin`, { stdio: 'ignore' });
+            execSync(`git -C "${repoPath}" rev-parse --verify "refs/tags/${safeTag}"`, { stdio: 'ignore' });
+            hasLocalTag = true;
+          } catch {}
+        }
+
+        if (hasLocalTag) {
+          execSync(`git -C "${repoPath}" archive "${safeTag}" | tar -x -C "${tempDir}"`, {
+            shell: '/bin/sh',
+            encoding: 'utf8',
+          });
+          extracted = true;
+        }
+      }
+
+      if (!extracted && remoteUrl) {
+        execSync(`git clone --depth 1 --branch "${safeTag}" "${remoteUrl.replace(/"/g, '\\"')}" "${tempDir}"`, {
+          encoding: 'utf8',
+        });
+        extracted = true;
+      }
+
+      if (!extracted) {
+        throw new Error(`Tag '${tag}' not found in local repository '${repoPath}' and could not be cloned from remote.`);
+      }
+
+      let baseDir = tempDir;
+      if (contentSubpath && fs.existsSync(path.join(tempDir, contentSubpath)) && fs.statSync(path.join(tempDir, contentSubpath)).isDirectory()) {
+        baseDir = path.join(tempDir, contentSubpath);
+      } else if (fs.existsSync(path.join(tempDir, 'content')) && fs.statSync(path.join(tempDir, 'content')).isDirectory()) {
+        baseDir = path.join(tempDir, 'content');
+      }
+
+      const ignoredDirs = new Set(['.git', 'node_modules', 'dist', 'src', 'public', 'scripts', 'tests', 'docs', 'packages', 'coverage', '.github']);
+      const collections = fs.readdirSync(baseDir).filter((entry) => {
+        if (entry.startsWith('.') || ignoredDirs.has(entry)) return false;
+        try {
+          return fs.statSync(path.join(baseDir, entry)).isDirectory();
+        } catch {
+          return false;
+        }
+      });
+
+      const items: any[] = [];
+      for (const col of collections) {
+        const colDir = path.join(baseDir, col);
+        const jsonFiles = fs.readdirSync(colDir).filter((f) => f.endsWith('.json'));
+        for (const jsonFile of jsonFiles) {
+          let doc: any = null;
+          try {
+            doc = JSON.parse(fs.readFileSync(path.join(colDir, jsonFile), 'utf8'));
+          } catch {
+            continue;
+          }
+          if (!doc || typeof doc !== 'object') continue;
+
+          const slug = doc.slug || jsonFile.replace(/\.json$/, '');
+          const customData = doc.data && typeof doc.data === 'object' ? { ...doc.data } : {};
+          const companionMdPath = path.join(colDir, `${slug}.md`);
+          if (fs.existsSync(companionMdPath)) {
+            customData.content = fs.readFileSync(companionMdPath, 'utf8');
+          }
+
+          items.push({
+            id: doc.id || `doc-${col}-${slug}`,
+            collection: col,
+            slug,
+            title: doc.title || slug,
+            status: doc.status || 'published',
+            schemaVersion: doc.schema_version || doc.schemaVersion || 1,
+            publishAt: doc.publish_at || doc.publishAt || null,
+            data: customData,
+            createdAt: doc.created_at || doc.createdAt || Date.now(),
+            updatedAt: doc.updated_at || doc.updatedAt || Date.now(),
+          });
+        }
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, items }));
+    } catch (err: any) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        success: false,
+        error: `Failed to load tag content: ${err.message}`,
+        items: [],
+      }));
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
     }
     return;
   }

@@ -52,6 +52,23 @@ export function renderGitView(
       if (box) box.innerHTML = '';
     }
 
+    async function parseJsonResponse(res) {
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      const text = await res.text();
+      if (res.redirected && res.url && res.url.includes('/admin/login')) {
+        throw new Error('Session expired or authentication required. Please refresh and sign in again.');
+      }
+      if (!contentType.includes('application/json')) {
+        const snippet = text.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 140);
+        throw new Error('Server returned non-JSON response (HTTP ' + res.status + ' ' + (res.statusText || '') + ')' + (snippet ? ': ' + snippet : ''));
+      }
+      try {
+        return text ? JSON.parse(text) : {};
+      } catch (parseErr) {
+        throw new Error('Invalid JSON response (HTTP ' + res.status + '): ' + (parseErr && parseErr.message ? parseErr.message : String(parseErr)));
+      }
+    }
+
     function toggleTagInputs(checked) {
       const group = document.getElementById('tagInputsGroup');
       if (group) {
@@ -63,8 +80,11 @@ export function renderGitView(
     async function fetchRemoteTags() {
       appendLog('$ git fetch --all --tags origin', 'command');
       try {
-        const res = await fetch('/admin/git/fetch?site_id=' + encodeURIComponent('${activeSite}'), { method: 'POST' });
-        const json = await res.json();
+        const res = await fetch('/admin/git/fetch?site_id=' + encodeURIComponent('${activeSite}'), {
+          method: 'POST',
+          headers: { 'Accept': 'application/json' }
+        });
+        const json = await parseJsonResponse(res);
         if (res.ok) {
           appendLog('✅ ' + (json.message || 'Remote tags successfully fetched.'), 'success');
           if (json.output) appendLog(json.output, 'info');
@@ -92,10 +112,10 @@ export function renderGitView(
       try {
         const res = await fetch('/admin/git/setup-repo?site_id=' + encodeURIComponent('${activeSite}'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ siteId: '${activeSite}', repoPath: chosenPath.trim() })
         });
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (res.ok) {
           appendLog('✅ ' + json.message, 'success');
           setTimeout(() => window.location.reload(), 1500);
@@ -283,10 +303,10 @@ export function renderGitView(
         try {
           const res = await fetch('/admin/git/resolve-conflict', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({ action: 'stash_draft' })
           });
-          const json = await res.json();
+          const json = await parseJsonResponse(res);
           if (res.ok) {
             appendLog('✅ ' + json.message, 'success');
             if (json.output) appendLog(json.output, 'info');
@@ -416,7 +436,7 @@ export function renderGitView(
       try {
         const res = await fetch('/admin/git/release?site_id=' + encodeURIComponent('${activeSite}'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({
             siteId: '${activeSite}',
             exportFiles,
@@ -431,7 +451,7 @@ export function renderGitView(
           })
         });
 
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (res.ok) {
           appendLog((dryRun ? '🔍 ' : '✅ ') + json.message, 'success');
           if (json.output) appendLog(json.output, 'info');
@@ -467,10 +487,10 @@ export function renderGitView(
       try {
         const res = await fetch('/admin/git/diff?site_id=' + encodeURIComponent('${activeSite}'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ siteId: '${activeSite}', tag })
         });
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (res.ok) {
           appendLog('✅ Diff generated against tag "' + tag + '":', 'success');
           if (json.output) appendLog(json.output, 'info');
@@ -508,10 +528,10 @@ export function renderGitView(
       try {
         const res = await fetch('/admin/git/load?site_id=' + encodeURIComponent('${activeSite}'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ siteId: '${activeSite}', tag, force, stashDrafts })
         });
-        const json = await res.json();
+        const json = await parseJsonResponse(res);
         if (res.ok) {
           appendLog('✅ ' + json.message, 'success');
           if (json.output) appendLog(json.output, 'info');
