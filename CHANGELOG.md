@@ -2,6 +2,14 @@
 
 All notable changes to **SlottD** are documented in this file.
 
+## [v0.5.0] - 2026-12-19
+
+### Features
+- feat(packs): add @slottd/pack-docs with error_codes collection (50b4745)
+
+### Other Changes
+- ci(release): upgrade npm for OIDC trusted publishing, run CLI tests, and sync package-lock.json (49d9c89)
+
 ## [v0.4.0] - 2026-12-17
 
 ### Features
