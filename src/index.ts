@@ -13,6 +13,7 @@ import { syncCollectionView } from './api/views.js';
 import { resolveSiteId, SiteResolutionError } from './auth/site.js';
 import { slotwirePack } from './packs/slotwire.js';
 import { blogPack } from './packs/blog.js';
+import { docsPack } from './packs/docs.js';
 import { requireWriteAuth, requireStudioAuth, getAuthenticatedUser, createBriefcaseSessionCookie } from './auth/guard.js';
 import { ALPINE_VENDOR_JS } from './admin/vendor/alpine.js';
 import { MARKDOWN_TOOLBAR_VENDOR_JS } from './admin/vendor/markdown-toolbar.js';
@@ -24,6 +25,7 @@ export * from './types.js';
 export * from './version.js';
 export * from './packs/slotwire.js';
 export * from './packs/blog.js';
+export * from './packs/docs.js';
 export * from './api/views.js';
 export * from './api/versions.js';
 export * from './db/client.js';
@@ -37,7 +39,7 @@ export * from './config.js';
 export * from './hooks/index.js';
 import { getSlottdConfig, setDefaultPacks } from './config.js';
 
-setDefaultPacks([slotwirePack, blogPack]);
+setDefaultPacks([slotwirePack, blogPack, docsPack]);
 
 const app = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
